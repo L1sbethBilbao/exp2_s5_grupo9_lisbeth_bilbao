@@ -1,0 +1,22 @@
+# Copiar a application-local.properties (ese archivo está en .gitignore).
+# En IntelliJ/Eclipse: Run → Edit Configurations → Environment variables
+# o bien: spring.config.import=optional:file:./application-local.properties
+
+MYSQL_HOST=localhost
+MYSQL_PORT=3307
+MYSQL_DATABASE=mydatabase
+MYSQL_USER=myuser
+MYSQL_PASSWORD=cambiar
+
+JWT_SECRET=cambiar-por-una-cadena-larga-y-secreta
+JWT_EXPIRATION_MS=86400000
+
+# Solo laboratorio con base vacía: crea usuario admin / admin123 (hasheado)
+CREATE_DEFAULT_USER=false
+
+# Correo (Gmail, Mailpit, etc.)
+MAIL_HOST=localhost
+MAIL_PORT=1025
+MAIL_FROM=noreply@mimascota.local
+MAIL_SMTP_AUTH=false
+MAIL_STARTTLS=false

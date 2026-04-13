@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Local secrets (no subir al repositorio) ###
+application-local.properties
+backend.log

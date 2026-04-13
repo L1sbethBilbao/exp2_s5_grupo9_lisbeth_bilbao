@@ -1,0 +1,57 @@
+# Entorno de laboratorio: MySQL + Mailpit (SMTP de prueba) + backend.
+# OpenVAS escaneará normalmente la IP/puertos del host donde ejecute este stack.
+#
+# Levantar: docker compose up --build
+# Backend: http://localhost:8181 (o BACKEND_HOST_PORT)  |  Mailpit: http://localhost:8025
+# MySQL: host "mysql" dentro de la red Docker; desde el host: localhost:3308 (o MYSQL_HOST_PORT)
+
+services:
+  mysql:
+    build:
+      context: .
+      dockerfile: docker/mysql/Dockerfile
+    container_name: mysql-cdy2203
+    # Si 3307 está ocupado en tu PC, usa otro puerto izquierdo (ej. 3308).
+    ports:
+      - "${MYSQL_HOST_PORT:-3308}:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: mailpit-cdy2203
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: backend-cdy2203
+    # Needed for iptables rule that drops ICMP timestamp requests (type 13) in entrypoint.
+    cap_add:
+      - NET_ADMIN
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    ports:
+      - "${BACKEND_HOST_PORT:-8181}:8180"
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: mydatabase
+      MYSQL_USER: myuser
+      MYSQL_PASSWORD: password
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_SMTP_AUTH: "false"
+      MAIL_STARTTLS: "false"
+      MAIL_FROM: noreply@mimascota.local
+      JWT_SECRET: ZnJhc2VzbGFyZ2FzcGFyYWNvbG9jYXJjb21vY2xhdmVlbnVucHJvamVjdG9kZWVtZXBsb3BhcmFqd3Rjb25zcHJpbmdzZWN1cml0eQ==bWlwcnVlYmFkZWVqbXBsb3BhcmFiYXNlNjQ=
+      CREATE_DEFAULT_USER: "true"

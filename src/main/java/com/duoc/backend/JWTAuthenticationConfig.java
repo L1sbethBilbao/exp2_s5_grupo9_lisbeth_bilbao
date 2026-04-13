@@ -1,42 +1,49 @@
 package com.duoc.backend;
 
+import com.duoc.backend.config.JwtProperties;
 import io.jsonwebtoken.Jwts;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.AuthorityUtils;
 
+import javax.crypto.SecretKey;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static com.duoc.backend.Constants.*;
 @Configuration
 public class JWTAuthenticationConfig {
+
+    private final SecretKey jwtSecretKey;
+    private final JwtProperties jwtProperties;
+
+    public JWTAuthenticationConfig(SecretKey jwtSecretKey, JwtProperties jwtProperties) {
+        this.jwtSecretKey = jwtSecretKey;
+        this.jwtProperties = jwtProperties;
+    }
 
     public String getJWTToken(String username) {
         List<GrantedAuthority> grantedAuthorities = AuthorityUtils
                 .commaSeparatedStringToAuthorityList("ROLE_USER");
-
-
 
         Map<String, Object> claims = new HashMap<>();
         claims.put("authorities", grantedAuthorities.stream()
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.toList()));
 
+        long now = System.currentTimeMillis();
         String token = Jwts.builder()
                 .claims()
                 .add(claims)
                 .subject(username)
-                .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(new Date(System.currentTimeMillis() + 1000 * 60 * 1440))
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + jwtProperties.getExpirationMs()))
                 .and()
-                .signWith(getSigningKey(SUPER_SECRET_KEY))
+                .signWith(jwtSecretKey)
                 .compact();
 
-        return "Bearer " + token;
+        return Constants.TOKEN_BEARER_PREFIX + token;
     }
-
 }

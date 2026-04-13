@@ -1,6 +1,10 @@
 package com.duoc.backend;
 
-import io.jsonwebtoken.*;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.MalformedJwtException;
+import io.jsonwebtoken.UnsupportedJwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,54 +15,63 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import javax.crypto.SecretKey;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
-
-import javax.crypto.SecretKey;
-
-import static com.duoc.backend.Constants.*;
 
 @Component
 public class JWTAuthorizationFilter extends OncePerRequestFilter {
 
-    private Claims setSigningKey(HttpServletRequest request) {
-        String jwtToken = request.
-                getHeader(HEADER_AUTHORIZACION_KEY).
-                replace(TOKEN_BEARER_PREFIX, "");
+    private final SecretKey jwtSecretKey;
 
-                return Jwts.parser()
-                .verifyWith((SecretKey) getSigningKey(SUPER_SECRET_KEY))
+    public JWTAuthorizationFilter(SecretKey jwtSecretKey) {
+        this.jwtSecretKey = jwtSecretKey;
+    }
+
+    private Claims parseClaims(HttpServletRequest request) {
+        String jwtToken = request.getHeader(Constants.HEADER_AUTHORIZATION)
+                .replace(Constants.TOKEN_BEARER_PREFIX, "");
+
+        return Jwts.parser()
+                .verifyWith(jwtSecretKey)
                 .build()
                 .parseSignedClaims(jwtToken)
                 .getPayload();
-
     }
 
     private void setAuthentication(Claims claims) {
-
-        List<String> authorities = (List<String>) claims.get("authorities");
+        Object rawAuthorities = claims.get("authorities");
+        if (!(rawAuthorities instanceof List<?> list)) {
+            SecurityContextHolder.clearContext();
+            return;
+        }
+        List<SimpleGrantedAuthority> authorities = list.stream()
+                .filter(String.class::isInstance)
+                .map(String.class::cast)
+                .map(SimpleGrantedAuthority::new)
+                .collect(Collectors.toList());
 
         UsernamePasswordAuthenticationToken auth =
-                new UsernamePasswordAuthenticationToken(claims.getSubject(), null,
-                authorities.stream().map(SimpleGrantedAuthority::new).collect(Collectors.toList()));
+                new UsernamePasswordAuthenticationToken(claims.getSubject(), null, authorities);
 
         SecurityContextHolder.getContext().setAuthentication(auth);
-
     }
 
-    private boolean isJWTValid(HttpServletRequest request, HttpServletResponse res) {
-        String authenticationHeader = request.getHeader(HEADER_AUTHORIZACION_KEY);
-        if (authenticationHeader == null || !authenticationHeader.startsWith(TOKEN_BEARER_PREFIX))
-            return false;
-        return true;
+    private boolean isJWTValid(HttpServletRequest request) {
+        String authenticationHeader = request.getHeader(Constants.HEADER_AUTHORIZATION);
+        return authenticationHeader != null && authenticationHeader.startsWith(Constants.TOKEN_BEARER_PREFIX);
     }
 
     @Override
-    protected void doFilterInternal(@SuppressWarnings("null") HttpServletRequest request, @SuppressWarnings("null") HttpServletResponse response, @SuppressWarnings("null") FilterChain filterChain) throws ServletException, IOException {
+    protected void doFilterInternal(
+            @SuppressWarnings("null") HttpServletRequest request,
+            @SuppressWarnings("null") HttpServletResponse response,
+            @SuppressWarnings("null") FilterChain filterChain) throws ServletException, IOException {
         try {
-            if (isJWTValid(request, response)) {
-                Claims claims = setSigningKey(request);
+            if (isJWTValid(request)) {
+                Claims claims = parseClaims(request);
                 if (claims.get("authorities") != null) {
                     setAuthentication(claims);
                 } else {
@@ -71,8 +84,6 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
         } catch (ExpiredJwtException | UnsupportedJwtException | MalformedJwtException e) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.sendError(HttpServletResponse.SC_FORBIDDEN, e.getMessage());
-            return;
         }
     }
-
 }
